@@ -40,6 +40,10 @@ class PeripheralManager: NSObject {
 
     var idleStart: Date? = nil
 
+    /// The live link: since when it is up, and its signal at the connect (dBm), nil until read. Set by the central's
+    /// callbacks; read it on their queue (`BluetoothManager.link(forIdentifier:)`).
+    private(set) var link: (since: Date, signal: Int?)?
+
     /// When an on-demand connect last timed out. Sessions queued before then don't wait on another.
     var lastConnectFailure: Date? = nil
 
@@ -703,6 +707,7 @@ extension PeripheralManager: CBPeripheralDelegate {
             return
         }
         self.log.default("didReadRSSI: %{public}@", String(describing: RSSI))
+        link?.signal = RSSI.intValue
     }
 
     func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
@@ -731,6 +736,7 @@ extension PeripheralManager {
         log.error("[DISCONNECT] PeripheralManager didDisconnect: error=%{public}@ peripheral=%{public}@",
                   String(describing: error), peripheral)
         setTraceConnected(false)
+        link = nil
         self.queue.async {
             self.idleStart = nil
         }
@@ -741,6 +747,7 @@ extension PeripheralManager {
         switch peripheral.state {
         case .connected:
             setTraceConnected(true)
+            link = (since: Date(), signal: nil)
             clearCommsQueues()
 
             /// maximumWriteValueLength (MTU minus 3-byte overhead) is the max bytes to write in a single operation.

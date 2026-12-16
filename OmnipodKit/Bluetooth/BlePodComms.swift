@@ -148,6 +148,14 @@ class BlePodComms: PodComms {
         bluetoothManager.peripheralManager(forIdentifier: bleIdentifier)?.disconnectIfIdle()
     }
 
+    /// The pod's identifier on this device with its live link, nil while it is down.
+    var link: (pod: String, since: Date, signal: Int?)? {
+        guard let bleIdentifier = podState?.bleIdentifier,
+              let link = bluetoothManager?.link(forIdentifier: bleIdentifier)
+        else { return nil }
+        return (pod: bleIdentifier, since: link.since, signal: link.signal)
+    }
+
     override func forgetPod() {
         bluetoothManager.setUuidPdmId(nil)
         if let manager = manager {

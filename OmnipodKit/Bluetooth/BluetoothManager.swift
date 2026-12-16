@@ -1548,6 +1548,13 @@ class BluetoothManager: NSObject {
     /// The PeripheralManager for a known device by peripheral UUID — connected OR NOT. Connect-on-demand
     /// uses this to obtain the pod's manager while disconnected (BlePodComms.manager is otherwise only
     /// set in omnipodPeripheralDidConnect, so it's nil on a fresh launch when auto-reconnect is off).
+    /// The pod's live link, nil while it is down.
+    func link(forIdentifier uuidString: String) -> (since: Date, signal: Int?)? {
+        managerQueue.sync {
+            devices.first { $0.manager.peripheral.identifier.uuidString == uuidString }?.manager.link
+        }
+    }
+
     func peripheralManager(forIdentifier uuidString: String) -> PeripheralManager? {
         var result: PeripheralManager?
         managerQueue.sync {

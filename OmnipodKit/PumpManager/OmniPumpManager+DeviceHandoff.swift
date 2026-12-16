@@ -350,6 +350,12 @@ extension OmniPumpManager: ExclusiveDeviceControl {
         (podComms as? BlePodComms)?.releaseIdleLink()
     }
 
+    /// The pod's live link for a host that budgets its Bluetooth time: the pod's identifier on this device, since when
+    /// the link is up, and its signal at the connect (dBm), nil until read. Nil while the link is down.
+    public var podLink: (pod: String, since: Date, signal: Int?)? {
+        (podComms as? BlePodComms)?.link
+    }
+
     /// Lifts a release, then connects: by the handle this device has, or by the search an adopted
     /// manager needs. It connects with or without a release here: another controller can take the pod
     /// without this one releasing it (a watch's offline start), and the take's settle waits for this
