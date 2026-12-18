@@ -520,6 +520,21 @@ extension OmniPumpManager {
             DispatchQueue.main.async { self.forgetPod(bookingDiscardedDosing: false) { done.resume() } }
         }
     }
+
+    /// A take-back that never reached the pod (dead or removed): forgotten here without booking a discard, as the
+    /// controller that last ran it booked its delivery, so a new pod can be paired.
+    public func forgetDeviceUnreachable() async {
+        guard state.podState != nil else { return }
+        (podComms as? BlePodComms)?.resolveAfterForeignControl(dropInFlight: state.inFlightDosesInheritedAway)
+        setState { state in
+            state.podConnectionReleased = false
+            state.inFlightDosesInheritedAway = false
+        }
+        omnipodLogDeviceEvent("[release] the pod could not be reached to take it back; forgotten here")
+        await withCheckedContinuation { done in
+            DispatchQueue.main.async { self.forgetPod(bookingDiscardedDosing: false) { done.resume() } }
+        }
+    }
 }
 
 // MARK: - Delivered-total odometer
