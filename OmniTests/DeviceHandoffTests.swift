@@ -34,7 +34,7 @@ final class DeviceHandoffTests: XCTestCase {
                                eapSeq: 41, msgSeq: 7, nonceSeq: 9, messageNumber: 3),
                            ltk: ltk, bleIdentifier: "0B1D2C3E-0000-4000-8000-00000000A001")
         pod.setupProgress = .completed
-        pod.unfinalizedBolus = UnfinalizedDose(decisionId: nil, bolusAmount: 2.0, startTime: bolusStart,
+        pod.unfinalizedBolus = UnfinalizedDose(doseId: nil, bolusAmount: 2.0, startTime: bolusStart,
                                                scheduledCertainty: .certain, insulinType: .novolog)
         pod.unacknowledgedCommand = .stopProgram(.tempBasal, 3, Date(), false)
         pod.lastInsulinMeasurements = PodInsulinMeasurements(insulinDelivered: 12.35, reservoirLevel: nil,
@@ -54,16 +54,16 @@ final class DeviceHandoffTests: XCTestCase {
         return state
     }
 
-    func export(_ state: OmniPumpManagerState) -> SharedDeviceConfiguration {
+    func export(_ state: OmniPumpManagerState) -> SharedPluginConfiguration {
         state.sharedConfiguration(managerIdentifier: "Omni")
     }
 
-    func adopt(_ configuration: SharedDeviceConfiguration, localState: [String: Any]? = nil) throws -> OmniPumpManagerState {
+    func adopt(_ configuration: SharedPluginConfiguration, localState: [String: Any]? = nil) throws -> OmniPumpManagerState {
         let raw = try XCTUnwrap(OmniPumpManager.adoptedRawState(from: configuration, localState: localState))
         return try XCTUnwrap(OmniPumpManagerState(rawValue: raw))
     }
 
-    func exportedPod(_ configuration: SharedDeviceConfiguration) -> [String: Any]? {
+    func exportedPod(_ configuration: SharedPluginConfiguration) -> [String: Any]? {
         configuration.state["podState"] as? [String: Any]
     }
 
@@ -98,15 +98,14 @@ final class DeviceHandoffTests: XCTestCase {
         XCTAssertEqual(transport?["eapSeq"] as? Int, 41, "the pod resyncs the EAP sequence; it still travels")
         XCTAssertEqual(transport?["messageNumber"] as? Int, 3)
         XCTAssertNotNil(pod?["unfinalizedBolus"], "in-flight doses travel with the export")
-        XCTAssertEqual(configuration.deliveredUnits, 12.35)
-        XCTAssertEqual(configuration.asOf, measuredAt, "the total is as of its reading")
+        XCTAssertEqual(configuration.asOf, measuredAt)
     }
 
     // MARK: - Adopt
 
     func testAdoptRoundTripsIdentityKeysAndInFlightDoses() throws {
         let exporter = makeState()
-        let configuration = try XCTUnwrap(SharedDeviceConfiguration(rawValue: export(exporter).rawValue))
+        let configuration = try XCTUnwrap(SharedPluginConfiguration(rawValue: export(exporter).rawValue))
 
         let adopter = try adopt(configuration)
         let pod = try XCTUnwrap(adopter.podState)
@@ -165,7 +164,7 @@ final class DeviceHandoffTests: XCTestCase {
         XCTAssertTrue(OmniPumpManager.takeControlNeedsSearch(adopting: export(makeState()), localState: nil))
         XCTAssertFalse(OmniPumpManager.takeControlNeedsSearch(adopting: export(makeState()), localState: watchLocalState))
         XCTAssertFalse(OmniPumpManager.takeControlNeedsSearch(
-            adopting: SharedDeviceConfiguration(managerIdentifier: "Omni", asOf: Date(), state: [:]), localState: nil))
+            adopting: SharedPluginConfiguration(managerIdentifier: "Omni", asOf: Date(), state: [:]), localState: nil))
     }
 
     /// What `releaseControl()` does with an unproven handle, through the pod comms as it does it.
@@ -279,7 +278,7 @@ final class DeviceHandoffTests: XCTestCase {
     func testAReleaseWithNothingInFlightKeepsTheFinishedRecords() throws {
         var pod = makePodState()
         pod.unfinalizedBolus = nil
-        pod.finalizedDoses = [UnfinalizedDose(decisionId: nil, bolusAmount: 1.0, startTime: Date(timeIntervalSinceNow: -3600),
+        pod.finalizedDoses = [UnfinalizedDose(doseId: nil, bolusAmount: 1.0, startTime: Date(timeIntervalSinceNow: -3600),
                                               scheduledCertainty: .certain, insulinType: .novolog)]
         var state = makeState(pod: pod)
         state.releaseControl()
@@ -696,7 +695,7 @@ final class DeviceHandoffTests: XCTestCase {
     // MARK: - Bounded adopt
 
     /// The phone releases the pod, then exports it, as Trio lends it.
-    func releasedExport(_ pod: PodDouble) -> (phone: Controller, configuration: SharedDeviceConfiguration) {
+    func releasedExport(_ pod: PodDouble) -> (phone: Controller, configuration: SharedPluginConfiguration) {
         var phonePod = makePodState()
         phonePod.unacknowledgedCommand = nil
         phonePod.sharedWithAnotherController = true
@@ -844,7 +843,7 @@ final class DeviceHandoffTests: XCTestCase {
     func zeroTempError(_ manager: OmniPumpManager) -> Error? {
         let done = expectation(description: "zero temp")
         var failure: Error?
-        manager.enactTempBasal(decisionId: nil, unitsPerHour: 0, for: .minutes(30)) { error in
+        manager.enactTempBasal(doseId: UUID(), unitsPerHour: 0, for: .minutes(30)) { error in
             if case .communication(let underlying) = error {
                 failure = underlying
             }

@@ -2,7 +2,7 @@
 //  OmniPumpManager+DeviceHandoff.swift
 //  OmnipodKit
 //
-//  Handing the pod to another controller: LoopKit's DeviceConfigurationSharing,
+//  Handing the pod to another controller: LoopKit's PluginConfigurationSharing,
 //  ExclusiveDeviceControl and PumpDeliveryOdometer. The kit keeps the contract's rules here:
 //  an export carries no local state, live session or pending command; this controller's own
 //  handle for the pod travels only in its `localState`, which the host saves and hands back at
@@ -20,12 +20,12 @@ import os.log
 
 // MARK: - Configuration sharing
 
-extension OmniPumpManager: DeviceConfigurationSharing {
+extension OmniPumpManager: PluginConfigurationSharing {
 
     /// Marks the pod shared: another controller may run it from this copy.
     /// Export after `releaseControl()` has succeeded (`isControlReleased`): only then does the export bound the
     /// adopt to the release. Waits out a session in progress, so the bound includes its handshake.
-    public func exportConfiguration() -> SharedDeviceConfiguration {
+    public func exportConfiguration() -> SharedPluginConfiguration {
         if state.podState?.sharedWithAnotherController == false {
             podComms.markSharedWithAnotherController()
         } else {
@@ -36,7 +36,7 @@ extension OmniPumpManager: DeviceConfigurationSharing {
 
     /// The state `init(adopting:localState:)` builds from, with this controller's own handle if
     /// `localState` holds one for the same pod; `takeControl()` searches if not.
-    static func adoptedRawState(from configuration: SharedDeviceConfiguration, localState: [String: Any]?) -> RawStateValue? {
+    static func adoptedRawState(from configuration: SharedPluginConfiguration, localState: [String: Any]?) -> RawStateValue? {
         guard let shared = OmniPumpManagerState(rawValue: configuration.state) else {
             return nil
         }
@@ -66,7 +66,7 @@ extension OmniPumpManagerState {
     }
 
     /// The export: facts about the pod, none of this controller's relationship to it.
-    func sharedConfiguration(managerIdentifier: String) -> SharedDeviceConfiguration {
+    func sharedConfiguration(managerIdentifier: String) -> SharedPluginConfiguration {
         var shared = self
         shared.podConnectionReleased = false
         shared.configuredByAnotherController = false
@@ -77,9 +77,8 @@ extension OmniPumpManagerState {
         pod?.releasedEapSqn = podConnectionReleased ? podState?.bleMessageTransportState.eapSeq : nil
         shared.updatePodStateFromPodComms(pod)
         let measured = shared.podState?.lastInsulinMeasurements
-        return SharedDeviceConfiguration(managerIdentifier: managerIdentifier,
+        return SharedPluginConfiguration(managerIdentifier: managerIdentifier,
                                          asOf: measured?.validTime ?? Date(),
-                                         deliveredUnits: measured?.delivered,
                                          state: shared.rawValue)
     }
 
@@ -417,6 +416,22 @@ extension OmniPumpManager: ExclusiveDeviceControl {
         state.podState?.foreignSessionDetectedAt
     }
 
+    public var otherControllerDetectedAt: Date? { foreignSessionDetectedAt }
+
+    public var hasDevice: Bool { state.podState != nil }
+
+    // shortcut: carries nothing, Trio syncs the pump through its own records; fill in when a host uses LoopKit's reports
+    public func exportStateReport() -> DeviceStateReport {
+        DeviceStateReport(managerIdentifier: pluginIdentifier, asOf: state.podState?.lastInsulinMeasurements?.validTime ?? Date(), state: [:])
+    }
+
+    public func syncDeviceState(from _: DeviceStateReport) async {}
+
+    /// Returns once the delegate has handled every call made so far, such as booking a dose.
+    public func delegateCallsFinished() async {
+        await pumpDelegate.notify { _ in }.value
+    }
+
     /// After a foreign session outside a superseding take, this manager runs no session, sends the pod
     /// nothing and lets go of its link, until the host takes control with a date.
     public var refusesSessions: Bool {
@@ -456,7 +471,7 @@ extension OmniPumpManager: ExclusiveDeviceControl {
     }
 
     /// An adopter searches for a BLE pod unless `localState` holds this controller's handle for it.
-    public static func takeControlNeedsSearch(adopting configuration: SharedDeviceConfiguration, localState: [String: Any]?) -> Bool {
+    public static func takeControlNeedsSearch(adopting configuration: SharedPluginConfiguration, localState: [String: Any]?) -> Bool {
         guard let shared = OmniPumpManagerState(rawValue: configuration.state),
               shared.podType == dashType || shared.podType == omnipod5Type,
               let pod = shared.podState else { return false }
