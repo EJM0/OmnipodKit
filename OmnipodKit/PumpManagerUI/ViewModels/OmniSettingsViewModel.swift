@@ -269,6 +269,8 @@ class OmniSettingsViewModel: ObservableObject {
         return nil
     }
 
+    let reservoirVolumeFormatter = QuantityFormatter(for: .internationalUnit)
+
     var didFinish: (() -> Void)?
 
     var navigateTo: ((OmniUIScreen) -> Void)?
