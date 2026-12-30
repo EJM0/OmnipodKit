@@ -26,7 +26,7 @@ public struct OmniPumpManagerState: RawRepresentable, Equatable {
     /// so a relaunch does not take it back.
     var podConnectionReleased: Bool = false
 
-    /// Built from another controller's export (DeviceConfigurationSharing).
+    /// Built from another controller's export (PluginConfigurationSharing).
     var configuredByAnotherController: Bool = false
 
     /// Control was released with a bolus or temp basal in flight. The other controller owns those
@@ -96,11 +96,11 @@ public struct OmniPumpManagerState: RawRepresentable, Equatable {
 
 
     // From last status response
-    var reservoirLevel: ReservoirLevel? {
+    var reservoirLevel: PodReservoirLevel? {
         guard let level = podState?.lastInsulinMeasurements?.reservoirLevel else {
             return nil
         }
-        return ReservoirLevel(rawValue: level)
+        return PodReservoirLevel(rawValue: level)
     }
 
     // The pod's reading, or fill minus everything delivered while it only reports 50+ U.
