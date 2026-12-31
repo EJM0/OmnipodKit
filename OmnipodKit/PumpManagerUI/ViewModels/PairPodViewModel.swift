@@ -148,7 +148,9 @@ class PairPodViewModel: ObservableObject, Identifiable {
     }
 
     @Published var state: PairPodViewModelState = .ready
-    
+
+    @Published var showsCertificateWarning = false
+
     var podIsActivated: Bool {
         return podPairer.podCommState != .noPod
     }
@@ -194,7 +196,7 @@ class PairPodViewModel: ObservableObject, Identifiable {
         }
     }
 
-    private func pairAndPrime() {
+    private func pairAndPrime(acceptingNonInsuletCertificate: Bool = false) {
         if podPairer.podCommState == .noPod {
             state = .pairing
         } else {
@@ -202,11 +204,15 @@ class PairPodViewModel: ObservableObject, Identifiable {
            state = .priming(finishTime: nil)
         }
 
-        podPairer.pairAndPrimePod(fillUnits: fillUnits) { (status) in
+        podPairer.pairAndPrimePod(fillUnits: fillUnits, acceptingNonInsuletCertificate: acceptingNonInsuletCertificate) { (status) in
             DispatchQueue.main.async {
                 switch status {
                 case .failure(let error):
-                    if self.podPairer.podCommState == .noPod {
+                    if case .communication(let commsError) = error,
+                       case .podCertificateNotGenuine? = commsError as? PodCommsError {
+                        self.state = .error(OmniPairingError.pumpManagerError(error))
+                        self.showsCertificateWarning = true
+                    } else if self.podPairer.podCommState == .noPod {
                         let pairAndPrimeError = OmniPairingError.pumpManagerError(error)
                         self.state = .error(pairAndPrimeError)
                     } else if case .fault = self.podPairer.podCommState {
@@ -241,6 +247,10 @@ class PairPodViewModel: ObservableObject, Identifiable {
                 }
             }
         }
+    }
+
+    func continuePairingWithNonInsuletCertificate() {
+        pairAndPrime(acceptingNonInsuletCertificate: true)
     }
 
     func continueButtonTapped() {
@@ -316,7 +326,7 @@ enum OmniPairingError : LocalizedError {
 }
 
 protocol PodPairer {
-    func pairAndPrimePod(fillUnits: Double, completion: @escaping (PumpManagerResult<TimeInterval>) -> Void)
+    func pairAndPrimePod(fillUnits: Double, acceptingNonInsuletCertificate: Bool, completion: @escaping (PumpManagerResult<TimeInterval>) -> Void)
     var defaultPodFillUnits: Double { get }
     func discardPod(completion: @escaping (Bool) -> ())
     var podCommState: PodCommState { get }
@@ -326,7 +336,7 @@ protocol PodPairer {
 extension OmniPumpManager: PodPairer {
     func discardPod(completion: @escaping (Bool) -> ()) { }
 
-    func pairAndPrimePod(fillUnits: Double, completion: @escaping (PumpManagerResult<TimeInterval>) -> Void) {
-        pairAndPrime(fillUnits: fillUnits, completion: completion)
+    func pairAndPrimePod(fillUnits: Double, acceptingNonInsuletCertificate: Bool, completion: @escaping (PumpManagerResult<TimeInterval>) -> Void) {
+        pairAndPrime(fillUnits: fillUnits, acceptingNonInsuletCertificate: acceptingNonInsuletCertificate, completion: completion)
     }
 }

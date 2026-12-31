@@ -187,7 +187,7 @@ struct PodSessionLogListContent_Previews: PreviewProvider {
                 lotNumber: 123456789,
                 sequenceNumber: 1234567,
                 firmwareVersion: "4.3.2",
-                bleFirmwareVersion: "1.2.3",
+                iFirmwareVersion: "1.2.3",
                 deviceName: "DashPreviewPod",
                 totalDelivery: totalDelivery,
                 lastStatus: stoppedAt,
